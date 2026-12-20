@@ -1,0 +1,1548 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Manajemen Loting & Sekretaris (Sistem Pool) - Digital Scoring TGR</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/js/all.min.js"></script>
+    <!-- Library untuk Export PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- Library untuk Manajemen Excel (SheetJS) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap');
+        body { 
+            font-family: 'Montserrat', Arial, sans-serif; 
+            background-color: #f8fafc; 
+            color: #1e293b; 
+            margin: 0; 
+            height: 100vh; 
+            width: 100vw; 
+            overflow: hidden; 
+            display: flex;
+            flex-direction: column;
+        }
+
+        .custom-scroll { overflow-y: auto; overflow-x: auto; }
+        .custom-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        
+        .save-notif { 
+            position: fixed; 
+            top: 20px; 
+            right: 20px; 
+            background: #10b981; 
+            color: white; 
+            padding: 12px 22px; 
+            border-radius: 14px; 
+            font-weight: 800;
+            font-size: 12px;
+            transform: translateX(220%); 
+            transition: 0.4s; 
+            z-index: 60000; 
+            box-shadow: 0 8px 20px rgba(0,0,0,0.18);
+        }
+        .save-notif.show { transform: translateX(0); }
+
+        .label-sekre { font-size: 10px; font-weight: 800; color: #64748b; text-transform: uppercase; margin-bottom: 4px; display: block; }
+        .input-loting { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 12px; font-weight: 700; outline: none; background-color: white; transition: all 0.2s; }
+        .input-loting:focus { border-color: #0d9488; box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.2); }
+
+        .loting-tab-btn { flex: 1; min-width: 75px; padding: 14px 5px; font-size: 11px; font-weight: 800; text-transform: uppercase; border-bottom: 3px solid transparent; color: #94a3b8; transition: all 0.2s; text-align: center; cursor: pointer; }
+        .loting-tab-btn.active { border-bottom-color: #0d9488; color: #0d9488; background: #f0fdfa; }
+
+        th, td { white-space: nowrap; }
+    </style>
+</head>
+<body>
+
+    <div id="save-ani" class="save-notif"><i class="fas fa-check-circle mr-2"></i> Data Tersimpan!</div>
+
+    <!-- HEADER -->
+    <div class="p-3 sm:p-4 bg-white shadow-sm flex flex-wrap justify-between items-center border-b shrink-0 gap-2">
+        <div class="flex items-center gap-3">
+            <div class="w-9 h-9 bg-teal-100 rounded-full flex items-center justify-center text-teal-600">
+                <i class="fas fa-layer-group"></i>
+            </div>
+            <div>
+                <h2 class="text-sm font-black uppercase italic text-teal-700 leading-tight">
+                    Manajemen Loting & Sekretaris <span class="bg-teal-600 text-white px-2 py-0.5 rounded text-[9px] not-italic ml-1">SISTEM POOL</span>
+                </h2>
+                <span class="text-[10px] font-bold text-slate-500 uppercase" id="conn-badge-sekre">Menghubungkan...</span>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+            <!-- Pemilih Target Gelanggang untuk Sync Langsung ke Operator -->
+            <div class="flex items-center bg-slate-100 border border-slate-200 rounded-xl px-2 py-1">
+                <span class="text-[9px] font-black text-slate-500 uppercase mr-1.5">Target Arena:</span>
+                <select id="target-arena-select" class="bg-transparent text-[10px] font-black text-slate-800 uppercase outline-none cursor-pointer">
+                    <option value="">Default (Root)</option>
+                    <option value="gelanggang_a">Gelanggang A</option>
+                    <option value="gelanggang_b">Gelanggang B</option>
+                    <option value="gelanggang_c">Gelanggang C</option>
+                    <option value="gelanggang_d">Gelanggang D</option>
+                </select>
+            </div>
+
+            <button onclick="clearSemuaData()" class="bg-rose-50 border border-rose-200 text-rose-600 font-black text-[10px] px-3 py-2 rounded-xl active:scale-95 transition-all uppercase shadow-sm">
+                <i class="fas fa-trash-alt mr-1"></i> Reset Semua
+            </button>
+        </div>
+    </div>
+
+    <!-- NAVIGATION TABS -->
+    <div class="flex bg-white border-b shrink-0 shadow-sm z-10 overflow-x-auto">
+        <button id="lot-tab-1" onclick="switchLotingPage(1)" class="loting-tab-btn active"><i class="fas fa-user-plus sm:mr-2 block sm:inline mb-1 sm:mb-0 text-base sm:text-sm"></i> <span class="text-[8px] sm:text-[10px] block sm:inline mt-1 sm:mt-0">Input Data</span></button>
+        <button id="lot-tab-2" onclick="switchLotingPage(2)" class="loting-tab-btn"><i class="fas fa-users sm:mr-2 block sm:inline mb-1 sm:mb-0 text-base sm:text-sm"></i> <span class="text-[8px] sm:text-[10px] block sm:inline mt-1 sm:mt-0">Data & Loting Pool</span></button>
+        <button id="lot-tab-3" onclick="switchLotingPage(3)" class="loting-tab-btn"><i class="fas fa-list-ol sm:mr-2 block sm:inline mb-1 sm:mb-0 text-base sm:text-sm"></i> <span class="text-[8px] sm:text-[10px] block sm:inline mt-1 sm:mt-0">Hasil Pool</span></button>
+        <button id="lot-tab-4" onclick="switchLotingPage(4)" class="loting-tab-btn"><i class="fas fa-edit sm:mr-2 block sm:inline mb-1 sm:mb-0 text-base sm:text-sm"></i> <span class="text-[8px] sm:text-[10px] block sm:inline mt-1 sm:mt-0">Sekretaris</span></button>
+    </div>
+    
+    <!-- PAGE 1: INPUT DATA -->
+    <div id="lot-page-1" class="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50 flex flex-col items-center custom-scroll">
+        <div class="w-full max-w-lg space-y-6 pb-10">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <h3 class="text-xs font-black uppercase text-slate-700 mb-3 flex items-center gap-2"><i class="fas fa-file-excel text-green-600"></i> Impor Data via Excel</h3>
+                <div class="grid grid-cols-1 gap-3">
+                    <p class="text-[9px] text-slate-500 font-bold uppercase tracking-tight italic bg-slate-50 p-2.5 rounded-lg border border-slate-100">* Mendukung Template Daftar Peserta maupun file Export Jadwal Pool (termasuk kolom USIA, GENDER, SOLO KREATIF, & TUNGGAL BEBAS).</p>
+                    <input type="file" id="lot-excel-input" class="hidden" accept=".xlsx, .xls" onchange="handleExcelImport(event)">
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="downloadPesertaTemplate()" class="bg-teal-600 text-white py-3 rounded-xl font-black text-[10px] uppercase shadow-md active:scale-95 transition-all"><i class="fas fa-download mr-1"></i> Template Peserta</button>
+                        <button onclick="document.getElementById('lot-excel-input').click()" class="bg-slate-800 text-white py-3 rounded-xl font-black text-[10px] uppercase shadow-md active:scale-95 transition-all"><i class="fas fa-upload mr-1"></i> Pilih File Excel</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="text-center py-1">
+                <div class="h-px bg-slate-300 w-full relative"><span class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-slate-50 px-4 text-[9px] font-black text-slate-400">ATAU INPUT MANUAL</span></div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm relative">
+                <div class="absolute top-0 left-0 w-full h-1 bg-teal-600 rounded-t-2xl"></div>
+                <input type="hidden" id="lot-edit-id" value="">
+                <div>
+                    <label class="label-sekre uppercase">Kategori Usia *</label>
+                    <select id="lot-cat" class="input-loting uppercase">
+                        <option>USIA DINI 1</option>
+                        <option>USIA DINI 2</option>
+                        <option>PRA REMAJA</option>
+                        <option>REMAJA</option>
+                        <option>DEWASA</option>
+                    </select>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="label-sekre uppercase">Kelas *</label>
+                        <select id="lot-kelas" class="input-loting uppercase">
+                            <option value="TUNGGAL">TUNGGAL</option>
+                            <option value="GANDA">GANDA</option>
+                            <option value="REGU">REGU</option>
+                            <option value="SOLO KREATIF">SOLO KREATIF</option>
+                            <option value="TUNGGAL BEBAS">TUNGGAL BEBAS</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="label-sekre uppercase">Gender *</label>
+                        <select id="lot-gender" class="input-loting uppercase">
+                            <option>PUTRA</option>
+                            <option>PUTRI</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div>
+                    <label class="label-sekre uppercase">Nama Lengkap Peserta / Tim Regu *</label>
+                    <input type="text" id="lot-nama" class="input-loting uppercase" placeholder="Masukkan Nama Pesilat / Tim">
+                </div>
+                
+                <div>
+                    <label class="label-sekre uppercase">Kontingen / Perguruan *</label>
+                    <input type="text" id="lot-nama-perguruan" class="input-loting uppercase" placeholder="Masukkan Nama Kontingen">
+                </div>
+                
+                <div>
+                    <label class="label-sekre uppercase">Upload Foto (Otomatis Kompres Ringan)</label>
+                    <div class="flex items-center gap-3">
+                        <input type="file" id="lot-photo" class="input-loting text-[10px]" accept=".jpg,.jpeg,.png,.webp" onchange="previewCompressedPhoto(event)">
+                        <img id="lot-photo-preview" src="" class="hidden w-12 h-12 rounded-lg object-cover border border-slate-300 shrink-0">
+                    </div>
+                </div>
+                
+                <button id="lot-save-btn" onclick="addParticipantToLoting()" class="w-full bg-teal-600 hover:bg-teal-700 text-white py-4 rounded-xl font-black text-[11px] uppercase shadow-lg active:scale-[0.98] transition-all mt-2">
+                    <i class="fas fa-save mr-2"></i> Daftarkan Peserta
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PAGE 2: DATA & LOTING POOL -->
+    <div id="lot-page-2" class="hidden flex-1 flex flex-col overflow-hidden bg-slate-50">
+        <div class="bg-white p-4 border-b shadow-sm shrink-0 z-10">
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+                <span class="text-[10px] font-black uppercase text-slate-500 italic"><i class="fas fa-filter mr-1"></i> Filter, Pengaturan Pool & Cari Peserta</span>
+                <div class="flex items-center gap-2">
+                    <input type="text" id="lot-search" oninput="applyLotingFilters()" placeholder="Cari Nama / Kontingen..." class="text-[10px] font-bold border border-slate-300 rounded-lg px-3 py-1.5 outline-none focus:border-teal-500 w-44 sm:w-56">
+                    <span id="loting-counter-badge" class="bg-teal-100 text-teal-800 px-3 py-1 rounded-lg font-black text-[10px] border border-teal-200">TOTAL: 0</span>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-3">
+                <select id="lot-f-cat" onchange="applyLotingFilters()" class="text-[9px] sm:text-[10px] font-bold border border-slate-300 rounded-lg px-2 py-2 outline-none uppercase bg-slate-50 text-slate-700">
+                    <option value="SEMUA">Semua Usia</option>
+                </select>
+                <select id="lot-f-kelas" onchange="applyLotingFilters()" class="text-[9px] sm:text-[10px] font-bold border border-slate-300 rounded-lg px-2 py-2 outline-none uppercase bg-slate-50 text-slate-700">
+                    <option value="SEMUA">Semua Kelas</option>
+                </select>
+                <select id="lot-f-gender" onchange="applyLotingFilters()" class="text-[9px] sm:text-[10px] font-bold border border-slate-300 rounded-lg px-2 py-2 outline-none uppercase bg-slate-50 text-slate-700">
+                    <option value="SEMUA">Gender</option>
+                </select>
+                <select id="lot-pool-size" title="Maksimal Peserta per Pool" class="text-[9px] sm:text-[10px] font-black border border-teal-300 rounded-lg px-2 py-2 outline-none uppercase bg-teal-50 text-teal-800">
+                    <option value="0">1 Pool (Semua)</option>
+                    <option value="3">Max 3 / Pool</option>
+                    <option value="4">Max 4 / Pool</option>
+                    <option value="5">Max 5 / Pool</option>
+                    <option value="6" selected>Max 6 / Pool</option>
+                    <option value="8">Max 8 / Pool</option>
+                    <option value="10">Max 10 / Pool</option>
+                    <option value="12">Max 12 / Pool</option>
+                </select>
+                <select id="lot-fase-mode" title="Pengaturan Fase Awal" class="text-[9px] sm:text-[10px] font-black border border-teal-300 rounded-lg px-2 py-2 outline-none uppercase bg-teal-50 text-teal-800 col-span-2 sm:col-span-1">
+                    <option value="AUTO" selected>Fase: Otomatis</option>
+                    <option value="PENYISIHAN">Fase: Penyisihan</option>
+                    <option value="FINAL">Fase: Final</option>
+                </select>
+            </div>
+            
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-2">
+                <button onclick="executeLoting(false)" class="bg-slate-900 text-white py-2.5 rounded-lg font-black text-[9px] sm:text-[10px] uppercase shadow-md active:scale-95 flex items-center justify-center gap-1.5">
+                    <i class="fas fa-random"></i> Loting Semua
+                </button>
+                <button onclick="executeLoting(true)" class="bg-teal-600 text-white py-2.5 rounded-lg font-black text-[9px] sm:text-[10px] uppercase shadow-md active:scale-95 flex items-center justify-center gap-1.5">
+                    <i class="fas fa-filter"></i> Loting Filter
+                </button>
+                <button onclick="clearFilteredOrAllParticipants()" class="bg-rose-600 text-white py-2.5 rounded-lg font-black text-[9px] sm:text-[10px] uppercase shadow-md active:scale-95 flex items-center justify-center gap-1.5">
+                    <i class="fas fa-trash-alt"></i> Hapus Semua
+                </button>
+                <button onclick="exportParticipantsExcel()" class="bg-green-600 text-white py-2.5 rounded-lg font-black text-[9px] sm:text-[10px] uppercase shadow-md active:scale-95 flex items-center justify-center gap-1.5">
+                    <i class="fas fa-file-excel"></i> Export Excel
+                </button>
+                <button onclick="exportParticipantsPDF()" class="bg-amber-500 text-white py-2.5 rounded-lg font-black text-[9px] sm:text-[10px] uppercase shadow-md active:scale-95 flex items-center justify-center gap-1.5">
+                    <i class="fas fa-file-pdf"></i> Export PDF
+                </button>
+            </div>
+        </div>
+
+        <div class="flex-1 overflow-auto custom-scroll p-3 sm:p-4">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <table id="loting-data-table" class="w-full text-[10px] border-collapse">
+                    <thead class="bg-slate-800 text-white uppercase sticky top-0 z-10">
+                        <tr>
+                            <th class="p-3 text-center border-r border-slate-700">No</th>
+                            <th class="p-3 text-left border-r border-slate-700">Peserta & Kontingen</th>
+                            <th class="p-3 text-center border-r border-slate-700">Kelas</th>
+                            <th class="p-3 text-center border-r border-slate-700">Usia</th>
+                            <th class="p-3 text-center border-r border-slate-700">Gender</th>
+                            <th class="p-3 text-center">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="loting-table-body" class="font-bold uppercase text-slate-700"></tbody>
+                </table>
+            </div>
+        </div>
+        
+        <div class="bg-white p-3 border-t border-slate-200 flex justify-between items-center shrink-0 z-10">
+            <button onclick="changeLotingPage(-1)" class="bg-slate-100 border border-slate-300 text-slate-600 px-4 py-2 rounded-lg text-[10px] font-black uppercase active:scale-95">Prev</button>
+            <span id="loting-page-info" class="text-[11px] font-black text-teal-700 italic">Hal 1 / 1</span>
+            <button onclick="changeLotingPage(1)" class="bg-slate-100 border border-slate-300 text-slate-600 px-4 py-2 rounded-lg text-[10px] font-black uppercase active:scale-95">Next</button>
+        </div>
+    </div>
+
+    <!-- PAGE 3: HASIL LOTING POOL -->
+    <div id="lot-page-3" class="hidden flex-1 flex flex-col overflow-hidden bg-slate-50">
+        <div class="bg-white p-4 border-b shadow-sm shrink-0 z-10">
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+                <span class="text-[10px] font-black uppercase text-slate-500 italic"><i class="fas fa-list-ol mr-1"></i> Jadwal & Urutan Tampil Sistem Pool</span>
+                <div class="flex flex-wrap items-center gap-2">
+                    <input type="text" id="hasil-search" oninput="applyHasilFilters()" placeholder="Cari Partai / Nama..." class="text-[10px] font-bold border border-slate-300 rounded-lg px-3 py-1.5 outline-none focus:border-teal-500 w-40 sm:w-48">
+                    <button onclick="syncToOperator(true)" class="bg-blue-600 hover:bg-blue-700 text-white py-2 px-3 rounded-lg font-black text-[9px] uppercase shadow-md active:scale-95 flex items-center gap-1.5">
+                        <i class="fas fa-paper-plane"></i> Kirim Filter ke Operator
+                    </button>
+                    <button onclick="syncToOperator(false)" class="bg-teal-700 hover:bg-teal-800 text-white py-2 px-3 rounded-lg font-black text-[9px] uppercase shadow-md active:scale-95 flex items-center gap-1.5">
+                        <i class="fas fa-cloud-upload-alt"></i> Kirim Semua ke Operator
+                    </button>
+                    <button onclick="exportHasilLotingExcel()" class="bg-green-600 text-white py-2 px-3 rounded-lg font-black text-[9px] uppercase shadow-md active:scale-95 flex items-center gap-1.5">
+                        <i class="fas fa-file-excel"></i> Excel
+                    </button>
+                    <button onclick="exportHasilLotingPDF()" class="bg-rose-600 text-white py-2 px-3 rounded-lg font-black text-[9px] uppercase shadow-md active:scale-95 flex items-center gap-1.5">
+                        <i class="fas fa-file-pdf"></i> PDF
+                    </button>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <select id="hasil-f-cat" onchange="applyHasilFilters()" class="text-[9px] sm:text-[10px] font-bold border border-slate-300 rounded-lg px-2 py-2 outline-none uppercase bg-slate-50 text-slate-700">
+                    <option value="SEMUA">Semua Usia</option>
+                </select>
+                <select id="hasil-f-kelas" onchange="applyHasilFilters()" class="text-[9px] sm:text-[10px] font-bold border border-slate-300 rounded-lg px-2 py-2 outline-none uppercase bg-slate-50 text-slate-700">
+                    <option value="SEMUA">Semua Kelas</option>
+                </select>
+                <select id="hasil-f-gender" onchange="applyHasilFilters()" class="text-[9px] sm:text-[10px] font-bold border border-slate-300 rounded-lg px-2 py-2 outline-none uppercase bg-slate-50 text-slate-700">
+                    <option value="SEMUA">Gender</option>
+                </select>
+                <select id="hasil-f-pool" onchange="applyHasilFilters()" class="text-[9px] sm:text-[10px] font-bold border border-teal-300 rounded-lg px-2 py-2 outline-none uppercase bg-teal-50 text-teal-800">
+                    <option value="SEMUA">Semua Pool</option>
+                </select>
+            </div>
+        </div>
+        
+        <div class="flex-1 overflow-auto custom-scroll p-3 sm:p-4">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <table class="w-full text-[9px] sm:text-[10px] border-collapse">
+                    <thead class="bg-slate-800 text-white uppercase sticky top-0 z-10">
+                        <tr>
+                            <th class="p-2.5 border border-slate-700">No</th>
+                            <th class="p-2.5 border border-slate-700">Partai / Tampil</th>
+                            <th class="p-2.5 border border-slate-700">Pool</th>
+                            <th class="p-2.5 border border-slate-700">No. Undi</th>
+                            <th class="p-2.5 border border-slate-700">Fase</th>
+                            <th class="p-2.5 border border-slate-700">Kategori</th>
+                            <th class="p-2.5 border border-slate-700 bg-teal-700 text-white text-left">Nama Peserta / Tim</th>
+                            <th class="p-2.5 border border-slate-700 bg-teal-700 text-white text-left">Kontingen</th>
+                        </tr>
+                    </thead>
+                    <tbody id="hasil-loting-table-body" class="font-bold uppercase text-slate-700 text-center"></tbody>
+                </table>
+            </div>
+        </div>
+        
+        <div class="bg-white p-3 border-t border-slate-200 flex justify-between items-center shrink-0 z-10">
+            <button onclick="changeHasilLotingPage(-1)" class="bg-slate-100 border border-slate-300 text-slate-600 px-4 py-2 rounded-lg text-[10px] font-black uppercase active:scale-95">Prev</button>
+            <span id="hasil-loting-page-info" class="text-[11px] font-black text-teal-700 italic">Hal 1 / 1</span>
+            <button onclick="changeHasilLotingPage(1)" class="bg-slate-100 border border-slate-300 text-slate-600 px-4 py-2 rounded-lg text-[10px] font-black uppercase active:scale-95">Next</button>
+        </div>
+    </div>
+
+    <!-- PAGE 4: SEKRETARIS (MANUAL ENTRY POOL & SYNC LANGSUNG KE OPERATOR) -->
+    <div id="lot-page-4" class="hidden flex-1 flex flex-col overflow-hidden bg-slate-50">
+        <div class="bg-white p-4 border-b shadow-sm shrink-0 z-10">
+            <div class="flex flex-wrap justify-between items-center gap-3">
+                <div>
+                    <span class="text-[10px] sm:text-xs font-black uppercase text-slate-700 italic flex items-center gap-2"><i class="fas fa-edit text-teal-600"></i> Manual Entry Sekretaris (Sistem Pool)</span>
+                    <span class="text-[9px] font-bold text-slate-400 uppercase block">Perubahan tersimpan otomatis ke draft Sekretaris; klik "Kirim ke Operator" untuk tayang di tabel Operator.</span>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="autoAssignPoolSekretaris()" class="bg-indigo-600 hover:bg-indigo-700 text-white py-2 px-3 rounded-lg font-black text-[9px] sm:text-[10px] uppercase shadow-md active:scale-95 flex items-center gap-1.5">
+                        <i class="fas fa-magic"></i> Auto Undi & Fase
+                    </button>
+                    <button onclick="syncToOperator(false)" class="bg-green-600 hover:bg-green-700 text-white py-2 px-3 rounded-lg font-black text-[9px] sm:text-[10px] uppercase shadow-md active:scale-95 flex items-center gap-1.5 border border-green-700">
+                        <i class="fas fa-cloud-upload-alt"></i> Kirim ke Operator
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <div class="flex-1 overflow-auto custom-scroll p-3 sm:p-4">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <table class="w-full text-[9px] sm:text-[10px] border-collapse">
+                    <thead class="bg-slate-800 text-white uppercase sticky top-0 z-10 shadow-md">
+                        <tr>
+                            <th class="p-3 border-r border-slate-700 w-16 text-center">Partai</th>
+                            <th class="p-3 border-r border-slate-700 w-52 text-left">Kategori & Kelas</th>
+                            <th class="p-3 border-r border-slate-700 w-48 text-left">Pool, Undi & Fase</th>
+                            <th class="p-3 bg-teal-700 text-white text-left">Peserta / Tim & Kontingen</th>
+                        </tr>
+                    </thead>
+                    <tbody id="sekretaris-table-body" class="font-bold uppercase text-slate-700"></tbody>
+                </table>
+            </div>
+        </div>
+        
+        <div class="bg-white p-3 border-t border-slate-200 flex justify-between items-center shrink-0 z-10">
+            <button onclick="changeSekretarisPage(-1)" class="bg-slate-100 border border-slate-300 text-slate-600 px-4 py-2 rounded-lg text-[10px] font-black uppercase active:scale-95">Prev</button>
+            <span id="sekretaris-page-info" class="text-[11px] font-black text-teal-700 italic">Hal 1 / 100</span>
+            <button onclick="changeSekretarisPage(1)" class="bg-slate-100 border border-slate-300 text-slate-600 px-4 py-2 rounded-lg text-[10px] font-black uppercase active:scale-95">Next</button>
+        </div>
+    </div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getDatabase, ref, set, update, onValue } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+    const URL_PARAMS = new URLSearchParams(window.location.search);
+    const INITIAL_ARENA = (URL_PARAMS.get('arena') || URL_PARAMS.get('gelanggang') || '').trim();
+    if (INITIAL_ARENA) {
+        const sel = document.getElementById('target-arena-select');
+        if (![...sel.options].some(o => o.value === INITIAL_ARENA)) {
+            const opt = document.createElement('option');
+            opt.value = INITIAL_ARENA;
+            opt.text = INITIAL_ARENA.replace(/_/g, ' ').toUpperCase();
+            sel.appendChild(opt);
+        }
+        sel.value = INITIAL_ARENA;
+    }
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyB9RFDlKuz847kg3w9kythUU3wRSIqyV5A",
+        authDomain: "tgrwarscoring.firebaseapp.com",
+        databaseURL: "https://tgrwarscoring-default-rtdb.asia-southeast1.firebasedatabase.app",
+        projectId: "tgrwarscoring",
+        storageBucket: "tgrwarscoring.firebasestorage.app",
+        messagingSenderId: "647729469936",
+        appId: "1:647729469936:web:6d29a60a42067ac38d6535"
+    };
+    
+    const app = initializeApp(firebaseConfig);
+    const database = getDatabase(app);
+    const dbRef = ref(database, 'pencak_scoring_state');
+    const connRef = ref(database, '.info/connected');
+
+    const MAX_SEKRE_SLOTS = 1000;
+
+    function createBlankPoolEntry(pNum) {
+        return {
+            p: pNum,
+            nama: "",
+            kont: "",
+            photo: "",
+            cat: "USIA DINI 2",
+            kelas: "TUNGGAL",
+            gender: "PUTRA",
+            pool: "POOL A",
+            noUndi: 1,
+            fase: "PENYISIHAN",
+            nilai: 0,
+            status: "idle"
+        };
+    }
+
+    function normalizeEntry(raw, fallbackP) {
+        const base = createBlankPoolEntry(Number(raw.p || fallbackP));
+        return {
+            ...base,
+            ...raw,
+            p: Number(raw.p || fallbackP),
+            nama: String(raw.nama || raw.b || "").trim().toUpperCase(),
+            kont: String(raw.kont || raw.kb || "").trim().toUpperCase(),
+            photo: raw.photo || raw.photoB || "",
+            cat: String(raw.cat || "USIA DINI 2").trim().toUpperCase(),
+            kelas: String(raw.kelas || "TUNGGAL").trim().toUpperCase(),
+            gender: String(raw.gender || "PUTRA").trim().toUpperCase(),
+            pool: String(raw.pool || "POOL A").trim().toUpperCase(),
+            noUndi: Number(raw.noUndi) || 1,
+            fase: String(raw.fase || "PENYISIHAN").trim().toUpperCase(),
+            nilai: Number(raw.nilai) || 0,
+            status: raw.status || "idle"
+        };
+    }
+
+    function escapeHtml(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function getPoolBadgeClass(poolName) {
+        const p = (poolName || '').toUpperCase();
+        if (p.endsWith(' A')) return 'bg-emerald-100 text-emerald-800 border-emerald-300';
+        if (p.endsWith(' B')) return 'bg-blue-100 text-blue-800 border-blue-300';
+        if (p.endsWith(' C')) return 'bg-amber-100 text-amber-800 border-amber-300';
+        if (p.endsWith(' D')) return 'bg-purple-100 text-purple-800 border-purple-300';
+        if (p.endsWith(' E')) return 'bg-rose-100 text-rose-800 border-rose-300';
+        return 'bg-slate-100 text-slate-800 border-slate-300';
+    }
+
+    window.state = {
+        participants: [],
+        matchesMap: {} // Key: nomor partai / urutan tampil (1..1000)
+    };
+    window.pendingCompressedPhoto = "";
+    window.lotingCurrentPage = 0;
+    window.hasilLotingCurrentPage = 0;
+    window.sekretarisCurrentPage = 0;
+
+    window.lotingFilterCat = 'SEMUA';
+    window.lotingFilterKelas = 'SEMUA';
+    window.lotingFilterGender = 'SEMUA';
+    window.lotingSearch = '';
+
+    window.hasilFilterCat = 'SEMUA';
+    window.hasilFilterKelas = 'SEMUA';
+    window.hasilFilterGender = 'SEMUA';
+    window.hasilFilterPool = 'SEMUA';
+    window.hasilSearch = '';
+
+    // Monitor status koneksi
+    onValue(connRef, (snap) => {
+        const el = document.getElementById('conn-badge-sekre');
+        if (!el) return;
+        if (snap.val() === true) {
+            el.innerText = '● ONLINE (SIAP SYNC)';
+            el.className = 'text-[10px] font-black text-emerald-600 uppercase';
+        } else {
+            el.innerText = '● OFFLINE / MENYAMBUNG...';
+            el.className = 'text-[10px] font-black text-rose-600 uppercase animate-pulse';
+        }
+    });
+
+    // Listener data Sekretaris
+    onValue(dbRef, (snapshot) => {
+        const data = snapshot.val();
+        if (data) {
+            const rawParticipants = Array.isArray(data.participants)
+                ? data.participants
+                : (data.participants ? Object.values(data.participants) : []);
+            window.state.participants = rawParticipants.filter(Boolean);
+
+            const map = {};
+            const rawMatches = data.matches;
+            if (Array.isArray(rawMatches)) {
+                rawMatches.forEach((m, idx) => {
+                    if (m && (m.nama || m.kont || m.b || m.kb)) {
+                        const normalized = normalizeEntry(m, idx + 1);
+                        map[normalized.p] = normalized;
+                    }
+                });
+            } else if (rawMatches && typeof rawMatches === 'object') {
+                Object.entries(rawMatches).forEach(([k, m]) => {
+                    if (m && (m.nama || m.kont || m.b || m.kb)) {
+                        const normalized = normalizeEntry(m, Number(k) || 1);
+                        map[normalized.p] = normalized;
+                    }
+                });
+            }
+            window.state.matchesMap = map;
+
+            renderLotingTable();
+            renderHasilLotingTable();
+
+            const activeEl = document.activeElement;
+            const isTypingInSekre = activeEl && activeEl.closest('#lot-page-4');
+            if (!isTypingInSekre) {
+                renderSekretarisTable();
+            }
+        } else {
+            set(dbRef, { participants: [], matches: {} });
+        }
+    });
+
+    function getFilledEntriesSorted() {
+        return Object.values(window.state.matchesMap)
+            .filter(m => m && (m.nama || m.kont))
+            .sort((a, b) => Number(a.p) - Number(b.p));
+    }
+
+    function saveParticipantsToDb() {
+        return set(ref(database, 'pencak_scoring_state/participants'), window.state.participants);
+    }
+
+    function saveMatchesMapToDb() {
+        return set(ref(database, 'pencak_scoring_state/matches'), window.state.matchesMap);
+    }
+
+    window.showNotif = function(msg = "Data Tersimpan!") {
+        const n = document.getElementById('save-ani');
+        n.innerHTML = `<i class="fas fa-check-circle mr-2"></i> ${escapeHtml(msg)}`;
+        n.classList.add('show');
+        setTimeout(() => n.classList.remove('show'), 2200);
+    }
+
+    window.switchLotingPage = function(pageNum) {
+        for (let i = 1; i <= 4; i++) {
+            document.getElementById(`lot-page-${i}`).classList.toggle('hidden', pageNum !== i);
+            document.getElementById(`lot-tab-${i}`).classList.toggle('active', pageNum === i);
+        }
+        if (pageNum === 2) renderLotingTable();
+        if (pageNum === 3) renderHasilLotingTable();
+        if (pageNum === 4) renderSekretarisTable();
+    }
+
+    // ==========================================
+    // KOMPRESI FOTO OTOMATIS (ANTI-JEBOL FIREBASE)
+    // ==========================================
+    function compressImageFile(file, maxDim = 200, quality = 0.72) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const img = new Image();
+                img.onload = () => {
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > h && w > maxDim) {
+                        h = Math.round((h * maxDim) / w);
+                        w = maxDim;
+                    } else if (h >= w && h > maxDim) {
+                        w = Math.round((w * maxDim) / h);
+                        h = maxDim;
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    resolve(canvas.toDataURL('image/jpeg', quality));
+                };
+                img.onerror = reject;
+                img.src = ev.target.result;
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+        });
+    }
+
+    window.previewCompressedPhoto = async function(event) {
+        const file = event.target.files[0];
+        const preview = document.getElementById('lot-photo-preview');
+        if (!file) {
+            window.pendingCompressedPhoto = "";
+            preview.classList.add('hidden');
+            return;
+        }
+        try {
+            const compressed = await compressImageFile(file, 200, 0.72);
+            window.pendingCompressedPhoto = compressed;
+            preview.src = compressed;
+            preview.classList.remove('hidden');
+        } catch (err) {
+            alert("Gagal memproses gambar.");
+            window.pendingCompressedPhoto = "";
+        }
+    }
+
+    // ==========================================
+    // KIRIM JADWAL POOL LANGSUNG KE NODE OPERATOR
+    // ==========================================
+    window.syncToOperator = async function(useFilter = false) {
+        const list = useFilter ? getFilteredHasil() : getFilledEntriesSorted();
+        if (list.length === 0) {
+            alert("Belum ada data peserta pool yang siap dikirim ke Operator.");
+            return;
+        }
+
+        const arena = document.getElementById('target-arena-select').value.trim();
+        const arenaLabel = arena ? arena.replace(/_/g, ' ').toUpperCase() : 'DEFAULT (ROOT)';
+        const targetPath = arena ? `${arena}/matches` : 'matches';
+
+        const modeText = useFilter
+            ? `Kirim ${list.length} jadwal tampil TERFILTER ke Operator (${arenaLabel})?\nData dengan nomor partai yang sama di Operator akan diperbarui.`
+            : `Kirim SELURUH ${list.length} jadwal tampil Pool ke Operator (${arenaLabel})?\nPerhatian: Jadwal lama di Operator pada arena ini akan diganti/disinkronkan dengan daftar Pool terbaru.`;
+
+        if (!confirm(modeText)) return;
+
+        const payload = {};
+        list.forEach(m => {
+            const key = String(m.p).trim().replace(/[.#$\[\]/]/g, '_');
+            const faseVal = (m.fase || 'PENYISIHAN').toUpperCase();
+            const poolVal = (m.pool || 'POOL A').toUpperCase();
+            const namaVal = (m.nama || '').toUpperCase();
+            const kontVal = (m.kont || '').toUpperCase();
+            const photoVal = m.photo || '';
+
+            payload[key] = {
+                sistem: "POOL",
+                partai: key,
+                pool: poolVal,
+                noUndi: Number(m.noUndi) || 1,
+                fase: faseVal,
+                babak: faseVal,
+                kategori: (m.kelas || 'TUNGGAL').toUpperCase(),
+                usia: (m.cat || '').toUpperCase(),
+                gender: (m.gender || '').toUpperCase(),
+                nama: namaVal,
+                kontingen: kontVal,
+                img: photoVal,
+                nilai: Number(m.nilai) || 0,
+                status: m.status || 'idle',
+                // Kompatibilitas slot pertama jika Operator membaca field standar
+                namaBiru: namaVal,
+                kontBiru: kontVal,
+                imgBiru: photoVal,
+                namaMerah: "",
+                kontMerah: "",
+                imgMerah: "",
+                redStatus: "",
+                blueStatus: "",
+                blueScore: Number(m.nilai) || 0,
+                redScore: 0
+            };
+        });
+
+        try {
+            if (useFilter) {
+                await update(ref(database, targetPath), payload);
+            } else {
+                await set(ref(database, targetPath), payload);
+            }
+            window.showNotif(`${list.length} Jadwal Pool Terkirim ke Operator (${arenaLabel})!`);
+        } catch (err) {
+            console.error(err);
+            alert("Gagal mengirim ke Operator: " + err.message);
+        }
+    }
+
+    // ==========================================
+    // HALAMAN SEKRETARIS (TAB 4 - SISTEM POOL)
+    // ==========================================
+    window.renderSekretarisTable = function() {
+        const body = document.getElementById('sekretaris-table-body');
+        if (!body) return;
+
+        const rowsPerPage = 10;
+        const totalPages = Math.ceil(MAX_SEKRE_SLOTS / rowsPerPage);
+        if (window.sekretarisCurrentPage >= totalPages) window.sekretarisCurrentPage = totalPages - 1;
+
+        const start = window.sekretarisCurrentPage * rowsPerPage;
+        document.getElementById('sekretaris-page-info').innerText = `Hal ${window.sekretarisCurrentPage + 1} / ${totalPages}`;
+
+        const catOptions = ["USIA DINI 1", "USIA DINI 2", "PRA REMAJA", "REMAJA", "DEWASA"];
+        const kelasOptions = ["TUNGGAL", "GANDA", "REGU", "SOLO KREATIF", "TUNGGAL BEBAS"];
+        const genderOptions = ["PUTRA", "PUTRI"];
+        const faseOptions = ["PENYISIHAN", "SEMI FINAL", "FINAL"];
+        const poolLetters = "ABCDEFGHIJKL".split("");
+        const poolOptions = poolLetters.map(l => `POOL ${l}`);
+
+        let rowsHtml = '';
+        for (let i = 0; i < rowsPerPage; i++) {
+            const pNum = start + i + 1;
+            const m = window.state.matchesMap[pNum] || createBlankPoolEntry(pNum);
+            const activePools = poolOptions.includes(m.pool) ? poolOptions : [m.pool, ...poolOptions];
+
+            rowsHtml += `
+            <tr class="border-b border-slate-300 hover:bg-slate-100 transition-colors">
+                <td class="p-3 border-r border-slate-300 font-black text-teal-700 text-center align-middle bg-white">
+                    <span class="text-[9px] text-slate-500 block">PARTAI</span>
+                    <span class="text-xl">${pNum}</span>
+                </td>
+                <td class="p-3 border-r border-slate-300 bg-slate-50 align-top">
+                    <div class="flex flex-col gap-2">
+                        <div>
+                            <label class="text-[8px] font-black text-slate-500 uppercase block mb-1">Kategori Usia</label>
+                            <select onchange="updateSekreMatch(${pNum}, 'cat', this.value)" class="w-full p-2 border border-slate-300 rounded-md text-[10px] uppercase font-bold text-slate-700 bg-white outline-none focus:border-teal-500">
+                                ${catOptions.map(c => `<option value="${c}" ${m.cat === c ? 'selected' : ''}>${c}</option>`).join('')}
+                            </select>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="text-[8px] font-black text-slate-500 uppercase block mb-1">Kelas</label>
+                                <select onchange="updateSekreMatch(${pNum}, 'kelas', this.value)" class="w-full p-2 border border-slate-300 rounded-md text-[10px] uppercase font-bold text-slate-700 bg-white outline-none focus:border-teal-500">
+                                    ${kelasOptions.map(c => `<option value="${c}" ${m.kelas === c ? 'selected' : ''}>${c}</option>`).join('')}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-[8px] font-black text-slate-500 uppercase block mb-1">Gender</label>
+                                <select onchange="updateSekreMatch(${pNum}, 'gender', this.value)" class="w-full p-2 border border-slate-300 rounded-md text-[10px] uppercase font-bold text-slate-700 bg-white outline-none focus:border-teal-500">
+                                    ${genderOptions.map(c => `<option value="${c}" ${m.gender === c ? 'selected' : ''}>${c}</option>`).join('')}
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </td>
+                <td class="p-3 border-r border-slate-300 bg-slate-50 align-top">
+                    <div class="flex flex-col gap-2">
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="text-[8px] font-black text-slate-500 uppercase block mb-1">Pool</label>
+                                <select onchange="updateSekreMatch(${pNum}, 'pool', this.value)" class="w-full p-2 border border-teal-300 rounded-md text-[10px] uppercase font-black text-teal-800 bg-white outline-none focus:border-teal-500">
+                                    ${activePools.map(pl => `<option value="${escapeHtml(pl)}" ${m.pool === pl ? 'selected' : ''}>${escapeHtml(pl)}</option>`).join('')}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-[8px] font-black text-slate-500 uppercase block mb-1">No. Undi</label>
+                                <input type="number" min="1" value="${Number(m.noUndi) || 1}" onchange="updateSekreMatch(${pNum}, 'noUndi', this.value)" class="w-full p-2 border border-slate-300 rounded-md text-[10px] font-black text-slate-800 bg-white outline-none focus:border-teal-500 text-center">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="text-[8px] font-black text-slate-500 uppercase block mb-1">Fase Penampilan</label>
+                            <select onchange="updateSekreMatch(${pNum}, 'fase', this.value)" class="w-full p-2 border border-slate-300 rounded-md text-[10px] uppercase font-bold text-slate-700 bg-white outline-none focus:border-teal-500">
+                                ${faseOptions.map(f => `<option value="${f}" ${m.fase === f ? 'selected' : ''}>${f}</option>`).join('')}
+                            </select>
+                        </div>
+                    </div>
+                </td>
+                <td class="p-3 bg-teal-50/70 align-top">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="text-[9px] font-black text-teal-800 uppercase block mb-1"><i class="fas fa-user text-teal-600 mr-1"></i> Nama Peserta / Tim</label>
+                            <input type="text" placeholder="MASUKKAN NAMA PESILAT / TIM" value="${escapeHtml(m.nama)}" onchange="updateSekreMatch(${pNum}, 'nama', this.value)" class="w-full p-2.5 border border-teal-400 rounded-md text-xs uppercase font-black text-teal-950 bg-white placeholder-teal-300 outline-none focus:ring-2 focus:ring-teal-500">
+                        </div>
+                        <div>
+                            <label class="text-[9px] font-black text-teal-800 uppercase block mb-1"><i class="fas fa-shield-alt text-teal-600 mr-1"></i> Kontingen</label>
+                            <input type="text" placeholder="MASUKKAN KONTINGEN" value="${escapeHtml(m.kont)}" onchange="updateSekreMatch(${pNum}, 'kont', this.value)" class="w-full p-2.5 border border-teal-400 rounded-md text-[10px] uppercase font-bold text-teal-900 bg-white placeholder-teal-300 outline-none focus:ring-2 focus:ring-teal-500">
+                        </div>
+                    </div>
+                </td>
+            </tr>`;
+        }
+        body.innerHTML = rowsHtml;
+    }
+
+    window.changeSekretarisPage = function(dir) {
+        const totalPages = Math.ceil(MAX_SEKRE_SLOTS / 10);
+        const next = window.sekretarisCurrentPage + dir;
+        if (next >= 0 && next < totalPages) {
+            window.sekretarisCurrentPage = next;
+            renderSekretarisTable();
+        }
+    }
+
+    window.updateSekreMatch = function(pNum, field, value) {
+        const existing = window.state.matchesMap[pNum] || createBlankPoolEntry(pNum);
+        if (field === 'noUndi') {
+            existing.noUndi = Math.max(1, parseInt(value, 10) || 1);
+        } else {
+            existing[field] = value.toString().trim().toUpperCase();
+        }
+
+        if (!existing.nama && !existing.kont) {
+            delete window.state.matchesMap[pNum];
+            set(ref(database, `pencak_scoring_state/matches/${pNum}`), null);
+        } else {
+            window.state.matchesMap[pNum] = existing;
+            set(ref(database, `pencak_scoring_state/matches/${pNum}`), existing);
+        }
+    }
+
+    window.autoAssignPoolSekretaris = function() {
+        const filled = getFilledEntriesSorted();
+        if (filled.length === 0) { alert("Belum ada data peserta yang terisi di Sekretaris."); return; }
+        if (!confirm("Susun ulang No. Undi per Pool secara otomatis dan tetapkan Fase (1 Pool = FINAL, >1 Pool = PENYISIHAN)?")) return;
+
+        // Kelompokkan kategori untuk cek jumlah pool
+        const catPools = {};
+        const poolGroups = {};
+
+        filled.forEach(m => {
+            const catKey = `${m.cat}|${m.kelas}|${m.gender}`;
+            if (!catPools[catKey]) catPools[catKey] = new Set();
+            catPools[catKey].add(m.pool || 'POOL A');
+
+            const poolKey = `${catKey}|${m.pool || 'POOL A'}`;
+            if (!poolGroups[poolKey]) poolGroups[poolKey] = [];
+            poolGroups[poolKey].push(m.p);
+        });
+
+        Object.values(poolGroups).forEach(pNums => {
+            pNums.sort((a, b) => Number(a) - Number(b));
+            pNums.forEach((pNum, idx) => {
+                const entry = window.state.matchesMap[pNum];
+                const catKey = `${entry.cat}|${entry.kelas}|${entry.gender}`;
+                entry.noUndi = idx + 1;
+                entry.fase = catPools[catKey].size <= 1 ? 'FINAL' : 'PENYISIHAN';
+            });
+        });
+
+        saveMatchesMapToDb().then(() => {
+            renderSekretarisTable();
+            renderHasilLotingTable();
+            window.showNotif("Auto Undi & Fase Diterapkan!");
+        });
+    }
+
+    // ==========================================
+    // INPUT DATA & KELOLA PESERTA
+    // ==========================================
+    window.addParticipantToLoting = async function() {
+        const editId = document.getElementById('lot-edit-id').value;
+        const cat = document.getElementById('lot-cat').value.trim().toUpperCase();
+        const kelas = document.getElementById('lot-kelas').value.trim().toUpperCase();
+        const gender = document.getElementById('lot-gender').value.trim().toUpperCase();
+        const nama = document.getElementById('lot-nama').value.trim().toUpperCase();
+        const kont = document.getElementById('lot-nama-perguruan').value.trim().toUpperCase();
+        const photoInput = document.getElementById('lot-photo');
+
+        if (!nama || !kelas || !kont) {
+            alert("Mohon lengkapi data yang bertanda bintang (*)");
+            return;
+        }
+
+        let photoData = window.pendingCompressedPhoto || "";
+        if (!photoData && photoInput.files && photoInput.files[0]) {
+            photoData = await compressImageFile(photoInput.files[0], 200, 0.72);
+        }
+
+        const current = window.state.participants || [];
+        if (editId) {
+            const idx = current.findIndex(p => String(p.id) === String(editId));
+            if (idx > -1) {
+                const oldPhoto = current[idx].photo || "";
+                current[idx] = { ...current[idx], cat, kelas, gender, nama, kont, photo: photoData || oldPhoto };
+            }
+        } else {
+            current.push({
+                id: String(Date.now()),
+                cat, kelas, gender, nama, kont,
+                photo: photoData
+            });
+        }
+
+        await saveParticipantsToDb();
+
+        document.getElementById('lot-edit-id').value = "";
+        document.getElementById('lot-nama').value = "";
+        document.getElementById('lot-nama-perguruan').value = "";
+        document.getElementById('lot-photo').value = "";
+        document.getElementById('lot-photo-preview').classList.add('hidden');
+        window.pendingCompressedPhoto = "";
+        document.getElementById('lot-save-btn').innerHTML = `<i class="fas fa-save mr-2"></i> Daftarkan Peserta`;
+
+        window.showNotif("Peserta Disimpan!");
+        setTimeout(() => switchLotingPage(2), 400);
+    }
+
+    window.editParticipantLoting = function(id) {
+        const p = window.state.participants.find(x => String(x.id) === String(id));
+        if (p) {
+            document.getElementById('lot-edit-id').value = p.id;
+            document.getElementById('lot-cat').value = p.cat;
+            document.getElementById('lot-kelas').value = p.kelas;
+            document.getElementById('lot-gender').value = p.gender;
+            document.getElementById('lot-nama').value = p.nama;
+            document.getElementById('lot-nama-perguruan').value = p.kont;
+
+            const prev = document.getElementById('lot-photo-preview');
+            if (p.photo) {
+                prev.src = p.photo;
+                prev.classList.remove('hidden');
+            } else {
+                prev.classList.add('hidden');
+            }
+            window.pendingCompressedPhoto = "";
+            document.getElementById('lot-save-btn').innerHTML = `<i class="fas fa-edit mr-2"></i> Update Peserta`;
+            switchLotingPage(1);
+        }
+    }
+
+    window.deleteParticipantLoting = function(id) {
+        if (confirm("Yakin ingin menghapus peserta ini?")) {
+            window.state.participants = window.state.participants.filter(p => String(p.id) !== String(id));
+            saveParticipantsToDb().then(() => renderLotingTable());
+        }
+    }
+
+    window.clearFilteredOrAllParticipants = function() {
+        window.clearSemuaData();
+    }
+
+    window.clearSemuaData = function() {
+        if (confirm("Peringatan: Hapus SEMUA DAFTAR PESERTA sekaligus mereset HASIL LOTING POOL (Sekretaris)? Lanjutkan?")) {
+            window.state.participants = [];
+            window.state.matchesMap = {};
+            set(dbRef, { participants: [], matches: {} }).then(() => {
+                renderLotingTable();
+                renderHasilLotingTable();
+                renderSekretarisTable();
+                window.showNotif("Semua Data Direset!");
+            });
+        }
+    }
+
+    // ==========================================
+    // TEMPLATE & IMPORT EXCEL
+    // ==========================================
+    window.downloadPesertaTemplate = function() {
+        const ws = XLSX.utils.aoa_to_sheet([
+            ["NO", "NAMA PESERTA", "KONTINGEN", "KATEGORI USIA", "KELAS", "GENDER"],
+            [1, "BUDI SANTOSO", "PSPS BAKTI NEGARA", "DEWASA", "TUNGGAL", "PUTRA"],
+            [2, "SITI AMINAH", "KONTINGEN DENPASAR", "REMAJA", "SOLO KREATIF", "PUTRI"]
+        ]);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "DAFTAR_PESERTA");
+        XLSX.writeFile(wb, "TEMPLATE_PESERTA_POOL.xlsx");
+    }
+
+    function parseCombinedKategori(katFormat, explicitUsia, explicitGender) {
+        const raw = (katFormat || '').toUpperCase().trim();
+        let kelas = "TUNGGAL";
+
+        if (raw.includes("SOLO KREATIF")) kelas = "SOLO KREATIF";
+        else if (raw.includes("TUNGGAL BEBAS")) kelas = "TUNGGAL BEBAS";
+        else if (raw.includes("GANDA")) kelas = "GANDA";
+        else if (raw.includes("REGU")) kelas = "REGU";
+        else if (raw.includes("TUNGGAL")) kelas = "TUNGGAL";
+        else if (raw) kelas = raw.split(/\s+/)[0];
+
+        let gender = (explicitGender || '').toUpperCase().trim();
+        if (!gender) {
+            gender = (raw.includes("PUTRI") || /\bPI\b/.test(raw)) ? "PUTRI" : "PUTRA";
+        }
+
+        let cat = (explicitUsia || '').toUpperCase().trim();
+        if (!cat) {
+            cat = raw
+                .replace(/(SOLO KREATIF|TUNGGAL BEBAS|TUNGGAL|GANDA|REGU)/g, '')
+                .replace(/\b(PUTRA|PUTRI|PA|PI)\b/g, '')
+                .replace(/\s+/g, ' ')
+                .trim() || "DEWASA";
+        }
+
+        return { kelas, cat, gender };
+    }
+
+    window.handleExcelImport = function(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const notif = document.getElementById('save-ani');
+        notif.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Mengimpor Data...';
+        notif.classList.add('show');
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const workbook = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+                const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                const jsonData = XLSX.utils.sheet_to_json(firstSheet, { defval: "" });
+
+                const currentParticipants = [...(window.state.participants || [])];
+                let importCount = 0;
+                const baseTs = Date.now();
+
+                jsonData.forEach((row, rIdx) => {
+                    const keys = Object.keys(row);
+                    const getVal = (possibleNames) => {
+                        for (const k of keys) {
+                            if (possibleNames.some(pn => k.toUpperCase().includes(pn))) {
+                                return row[k].toString().trim();
+                            }
+                        }
+                        return "";
+                    };
+
+                    const nama = getVal(["NAMA PESERTA", "NAMA TIM", "NAMA"]).toUpperCase();
+                    const kont = (getVal(["KONTINGEN", "PERGURUAN", "ASAL"]) || "-").toUpperCase();
+                    const rawKelas = getVal(["KELAS"]);
+                    const rawKat = getVal(["KATEGORI USIA", "USIA", "GOLONGAN", "KATEGORI"]);
+                    const explicitGender = getVal(["GENDER", "JENIS KELAMIN", "KELAMIN"]);
+
+                    let kelas = rawKelas.toUpperCase();
+                    let cat = rawKat.toUpperCase();
+                    let gender = explicitGender.toUpperCase();
+
+                    if (!kelas && cat) {
+                        const parsed = parseCombinedKategori(cat, getVal(["USIA", "GOLONGAN"]), explicitGender);
+                        kelas = parsed.kelas;
+                        cat = parsed.cat;
+                        gender = parsed.gender;
+                    } else {
+                        kelas = kelas || "TUNGGAL";
+                        cat = cat || "DEWASA";
+                        gender = gender || "PUTRA";
+                    }
+
+                    if (nama && nama !== "BYE" && !nama.includes("PEMENANG")) {
+                        currentParticipants.push({
+                            id: `${baseTs}_${rIdx}`,
+                            cat, kelas, gender, nama, kont,
+                            photo: ""
+                        });
+                        importCount++;
+                    }
+                });
+
+                if (importCount > 0) {
+                    window.state.participants = currentParticipants;
+                    saveParticipantsToDb().then(() => {
+                        window.showNotif(`${importCount} Data Diimpor!`);
+                        switchLotingPage(2);
+                    });
+                } else {
+                    notif.classList.remove('show');
+                    alert("Tidak ada data yang valid. Pastikan header kolom Excel sesuai.");
+                }
+            } catch (error) {
+                console.error(error);
+                notif.classList.remove('show');
+                alert("Gagal membaca file Excel.");
+            }
+            event.target.value = "";
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    // ==========================================
+    // EXPORT PESERTA & FILTER DATA LOTING (TAB 2)
+    // ==========================================
+    function getFilteredParticipants() {
+        const list = window.state.participants || [];
+        const q = (window.lotingSearch || '').toLowerCase();
+        return list.filter(p =>
+            (window.lotingFilterCat === 'SEMUA' || p.cat === window.lotingFilterCat) &&
+            (window.lotingFilterKelas === 'SEMUA' || p.kelas === window.lotingFilterKelas) &&
+            (window.lotingFilterGender === 'SEMUA' || p.gender === window.lotingFilterGender) &&
+            (!q || (p.nama || '').toLowerCase().includes(q) || (p.kont || '').toLowerCase().includes(q))
+        );
+    }
+
+    window.applyLotingFilters = function() {
+        window.lotingFilterCat = document.getElementById('lot-f-cat').value;
+        window.lotingFilterKelas = document.getElementById('lot-f-kelas').value;
+        window.lotingFilterGender = document.getElementById('lot-f-gender').value;
+        window.lotingSearch = (document.getElementById('lot-search').value || '').trim();
+        window.lotingCurrentPage = 0;
+        renderLotingTable();
+    }
+
+    window.changeLotingPage = function(v) {
+        const filtered = getFilteredParticipants();
+        const totalPages = Math.max(1, Math.ceil(filtered.length / 20));
+        const next = window.lotingCurrentPage + v;
+        if (next >= 0 && next < totalPages) {
+            window.lotingCurrentPage = next;
+            renderLotingTable();
+        }
+    }
+
+    window.renderLotingTable = function() {
+        const body = document.getElementById('loting-table-body');
+        if (!body) return;
+        const list = window.state.participants || [];
+
+        const uniqueCat = [...new Set(list.map(p => p.cat || ''))].filter(Boolean).sort();
+        const uniqueKelas = [...new Set(list.map(p => p.kelas || ''))].filter(Boolean).sort();
+        const uniqueGender = [...new Set(list.map(p => p.gender || ''))].filter(Boolean).sort();
+
+        const syncSelect = (elId, items, defaultLabel, stateKey) => {
+            const sel = document.getElementById(elId);
+            if (!sel) return;
+            const cur = sel.value;
+            sel.innerHTML = `<option value="SEMUA">${defaultLabel}</option>` + items.map(k => `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join('');
+            if (items.includes(cur)) sel.value = cur;
+            else { sel.value = "SEMUA"; window[stateKey] = "SEMUA"; }
+        };
+
+        syncSelect('lot-f-cat', uniqueCat, 'Semua Usia', 'lotingFilterCat');
+        syncSelect('lot-f-kelas', uniqueKelas, 'Semua Kelas', 'lotingFilterKelas');
+        syncSelect('lot-f-gender', uniqueGender, 'Gender', 'lotingFilterGender');
+
+        const filtered = getFilteredParticipants();
+        document.getElementById('loting-counter-badge').innerText = `TOTAL: ${filtered.length}`;
+
+        const rowsPerPage = 20;
+        const totalPages = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
+        if (window.lotingCurrentPage >= totalPages) window.lotingCurrentPage = totalPages - 1;
+
+        const start = window.lotingCurrentPage * rowsPerPage;
+        const paginated = filtered.slice(start, start + rowsPerPage);
+
+        document.getElementById('loting-page-info').innerText = `Hal ${window.lotingCurrentPage + 1} / ${totalPages}`;
+
+        if (paginated.length === 0) {
+            body.innerHTML = `<tr><td colspan="6" class="p-10 text-center text-slate-400 italic uppercase">Tidak ada data ditemukan</td></tr>`;
+        } else {
+            body.innerHTML = paginated.map((p, i) => {
+                const photoIcon = p.photo
+                    ? `<img src="${p.photo}" class="w-8 h-8 rounded-full inline-block mr-2 object-cover border border-slate-200">`
+                    : `<div class="w-8 h-8 rounded-full bg-slate-200 text-slate-400 flex items-center justify-center mr-2 inline-flex"><i class="fas fa-user"></i></div>`;
+                const safeId = escapeHtml(p.id);
+                return `
+                <tr class="border-b border-slate-200 hover:bg-teal-50/50 transition-colors">
+                    <td class="p-3 text-center text-xs font-black border-r border-slate-200 bg-slate-50/50">${start + i + 1}</td>
+                    <td class="p-3 border-r border-slate-200">
+                        <div class="flex items-center">
+                            ${photoIcon}
+                            <div class="overflow-hidden">
+                                <div class="text-[11px] font-black text-slate-800 uppercase truncate">${escapeHtml(p.nama)}</div>
+                                <div class="text-[9px] text-teal-700 font-bold tracking-tight uppercase truncate">${escapeHtml(p.kont)}</div>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="p-3 text-center uppercase font-black text-slate-700 border-r border-slate-200 text-xs">${escapeHtml(p.kelas)}</td>
+                    <td class="p-3 text-center uppercase border-r border-slate-200"><span class="bg-blue-50 text-blue-700 px-2 py-1 rounded text-[9px] font-black">${escapeHtml(p.cat)}</span></td>
+                    <td class="p-3 text-center uppercase font-bold text-slate-500 text-[10px] border-r border-slate-200">${escapeHtml(p.gender)}</td>
+                    <td class="p-3 text-center">
+                        <div class="flex items-center justify-center gap-3">
+                            <button onclick="editParticipantLoting('${safeId}')" class="text-blue-500 hover:text-blue-700 active:scale-90 text-sm"><i class="fas fa-edit"></i></button>
+                            <button onclick="deleteParticipantLoting('${safeId}')" class="text-rose-500 hover:text-rose-700 active:scale-90 text-sm"><i class="fas fa-trash-alt"></i></button>
+                        </div>
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+    }
+
+    window.exportParticipantsExcel = function() {
+        const list = getFilteredParticipants();
+        if (list.length === 0) { alert("Tidak ada data untuk diexport"); return; }
+
+        const sortedList = [...list].sort((a, b) => a.kelas.localeCompare(b.kelas) || a.gender.localeCompare(b.gender));
+        const data = sortedList.map((p, idx) => ({
+            "NO": idx + 1, "NAMA PESERTA": p.nama, "KONTINGEN": p.kont,
+            "KATEGORI USIA": p.cat, "KELAS": p.kelas, "GENDER": p.gender
+        }));
+
+        const ws = XLSX.utils.json_to_sheet(data);
+        ws['!cols'] = [{ wch: 5 }, { wch: 30 }, { wch: 25 }, { wch: 20 }, { wch: 15 }, { wch: 12 }];
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Daftar_Peserta");
+        XLSX.writeFile(wb, "Data_Peserta_Pool.xlsx");
+    }
+
+    window.exportParticipantsPDF = function() {
+        const list = getFilteredParticipants();
+        if (list.length === 0) { alert("Tidak ada data peserta."); return; }
+
+        const container = document.createElement('div');
+        container.style.cssText = 'padding:20px; background:#fff; color:#000; font-family:Montserrat,sans-serif;';
+
+        const sortedList = [...list].sort((a, b) => a.kelas.localeCompare(b.kelas) || a.gender.localeCompare(b.gender));
+        let html = `
+            <h2 style="text-align:center; font-size:16px; font-weight:800; text-transform:uppercase; margin-bottom:15px;">DAFTAR PESERTA PERTANDINGAN (SISTEM POOL)</h2>
+            <table style="width:100%; border-collapse:collapse; font-size:9px; text-align:center; border:1px solid #000;">
+                <thead><tr>
+                    <th style="border:1px solid #000; padding:6px; background:#f1f5f9;">NO</th>
+                    <th style="border:1px solid #000; padding:6px; background:#0f766e; color:#fff;">NAMA PESERTA / TIM</th>
+                    <th style="border:1px solid #000; padding:6px; background:#0f766e; color:#fff;">KONTINGEN</th>
+                    <th style="border:1px solid #000; padding:6px; background:#f1f5f9;">USIA</th>
+                    <th style="border:1px solid #000; padding:6px; background:#f1f5f9;">KELAS</th>
+                    <th style="border:1px solid #000; padding:6px; background:#f1f5f9;">GENDER</th>
+                </tr></thead><tbody>`;
+
+        sortedList.forEach((p, i) => {
+            html += `<tr>
+                <td style="border:1px solid #000; padding:6px;">${i + 1}</td>
+                <td style="border:1px solid #000; padding:6px; font-weight:bold; background:#f0fdfa; color:#115e59; text-align:left;">${escapeHtml(p.nama)}</td>
+                <td style="border:1px solid #000; padding:6px; background:#f0fdfa; color:#115e59; text-align:left;">${escapeHtml(p.kont)}</td>
+                <td style="border:1px solid #000; padding:6px;">${escapeHtml(p.cat)}</td>
+                <td style="border:1px solid #000; padding:6px; font-weight:bold;">${escapeHtml(p.kelas)}</td>
+                <td style="border:1px solid #000; padding:6px;">${escapeHtml(p.gender)}</td>
+            </tr>`;
+        });
+        html += `</tbody></table>`;
+        container.innerHTML = html;
+
+        html2pdf().set({
+            margin: 10, filename: 'Daftar_Peserta_Pool.pdf',
+            image: { type: 'jpeg', quality: 1 }, html2canvas: { scale: 2 },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        }).from(container).save();
+    }
+
+    // ==========================================
+    // TAB 3: HASIL POOL & EXPORT
+    // ==========================================
+    window.getFilteredHasil = function() {
+        const list = getFilledEntriesSorted();
+        const q = (window.hasilSearch || '').toLowerCase();
+        return list.filter(m =>
+            (window.hasilFilterCat === 'SEMUA' || m.cat === window.hasilFilterCat) &&
+            (window.hasilFilterKelas === 'SEMUA' || m.kelas === window.hasilFilterKelas) &&
+            (window.hasilFilterGender === 'SEMUA' || m.gender === window.hasilFilterGender) &&
+            (window.hasilFilterPool === 'SEMUA' || m.pool === window.hasilFilterPool) &&
+            (!q || String(m.p).includes(q) || (m.nama || '').toLowerCase().includes(q) || (m.kont || '').toLowerCase().includes(q) || (m.pool || '').toLowerCase().includes(q))
+        );
+    }
+
+    window.applyHasilFilters = function() {
+        window.hasilFilterCat = document.getElementById('hasil-f-cat').value;
+        window.hasilFilterKelas = document.getElementById('hasil-f-kelas').value;
+        window.hasilFilterGender = document.getElementById('hasil-f-gender').value;
+        window.hasilFilterPool = document.getElementById('hasil-f-pool').value;
+        window.hasilSearch = (document.getElementById('hasil-search').value || '').trim();
+        window.hasilLotingCurrentPage = 0;
+        renderHasilLotingTable();
+    }
+
+    window.changeHasilLotingPage = function(v) {
+        const list = getFilteredHasil();
+        const totalPages = Math.max(1, Math.ceil(list.length / 20));
+        const next = window.hasilLotingCurrentPage + v;
+        if (next >= 0 && next < totalPages) {
+            window.hasilLotingCurrentPage = next;
+            renderHasilLotingTable();
+        }
+    }
+
+    window.renderHasilLotingTable = function() {
+        const body = document.getElementById('hasil-loting-table-body');
+        if (!body) return;
+
+        const fullList = getFilledEntriesSorted();
+        const uniqueCat = [...new Set(fullList.map(m => m.cat || ''))].filter(Boolean).sort();
+        const uniqueKelas = [...new Set(fullList.map(m => m.kelas || ''))].filter(Boolean).sort();
+        const uniqueGender = [...new Set(fullList.map(m => m.gender || ''))].filter(Boolean).sort();
+        const uniquePool = [...new Set(fullList.map(m => m.pool || ''))].filter(Boolean).sort();
+
+        const syncSelect = (elId, items, defaultLabel, stateKey) => {
+            const sel = document.getElementById(elId);
+            if (!sel) return;
+            const cur = sel.value;
+            sel.innerHTML = `<option value="SEMUA">${defaultLabel}</option>` + items.map(k => `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join('');
+            if (items.includes(cur)) sel.value = cur;
+            else { sel.value = "SEMUA"; window[stateKey] = "SEMUA"; }
+        };
+
+        syncSelect('hasil-f-cat', uniqueCat, 'Semua Usia', 'hasilFilterCat');
+        syncSelect('hasil-f-kelas', uniqueKelas, 'Semua Kelas', 'hasilFilterKelas');
+        syncSelect('hasil-f-gender', uniqueGender, 'Gender', 'hasilFilterGender');
+        syncSelect('hasil-f-pool', uniquePool, 'Semua Pool', 'hasilFilterPool');
+
+        const list = getFilteredHasil();
+        const rowsPerPage = 20;
+        const totalPages = Math.max(1, Math.ceil(list.length / rowsPerPage));
+        if (window.hasilLotingCurrentPage >= totalPages) window.hasilLotingCurrentPage = totalPages - 1;
+
+        const start = window.hasilLotingCurrentPage * rowsPerPage;
+        const paginated = list.slice(start, start + rowsPerPage);
+
+        document.getElementById('hasil-loting-page-info').innerText = `Hal ${window.hasilLotingCurrentPage + 1} / ${totalPages}`;
+
+        if (paginated.length === 0) {
+            body.innerHTML = `<tr><td colspan="8" class="p-10 text-center text-slate-400 italic uppercase">Belum ada hasil loting pool sesuai filter</td></tr>`;
+        } else {
+            body.innerHTML = paginated.map((m, i) => {
+                const kategoriText = `${m.kelas} ${m.cat} ${m.gender}`;
+                const poolClass = getPoolBadgeClass(m.pool);
+                return `
+                <tr class="border-b border-slate-200 hover:bg-slate-50 transition-colors">
+                    <td class="p-2.5 border-r border-slate-200">${start + i + 1}</td>
+                    <td class="p-2.5 border-r border-slate-200 font-black text-teal-700">PARTAI ${m.p}</td>
+                    <td class="p-2.5 border-r border-slate-200">
+                        <span class="px-2 py-0.5 rounded border text-[9px] font-black ${poolClass}">${escapeHtml(m.pool)}</span>
+                    </td>
+                    <td class="p-2.5 border-r border-slate-200 font-black text-slate-800">#${Number(m.noUndi) || 1}</td>
+                    <td class="p-2.5 border-r border-slate-200">${escapeHtml(m.fase)}</td>
+                    <td class="p-2.5 border-r border-slate-200">${escapeHtml(kategoriText)}</td>
+                    <td class="p-2.5 border-r border-slate-200 bg-teal-50 text-teal-900 font-black text-left">${escapeHtml(m.nama)}</td>
+                    <td class="p-2.5 border-r border-slate-200 bg-teal-50 text-teal-800 text-left text-[9px]">${escapeHtml(m.kont)}</td>
+                </tr>`;
+            }).join('');
+        }
+    }
+
+    window.exportHasilLotingExcel = function() {
+        const list = getFilteredHasil();
+        if (list.length === 0) { alert("Belum ada jadwal pool untuk diexport."); return; }
+
+        const data = list.map((m, i) => ({
+            "NO": i + 1,
+            "PARTAI": m.p,
+            "POOL": m.pool,
+            "NO UNDI": m.noUndi,
+            "FASE": m.fase,
+            "KATEGORI": m.kelas,
+            "USIA": m.cat,
+            "GENDER": m.gender,
+            "NAMA PESERTA / TIM": m.nama,
+            "KONTINGEN": m.kont
+        }));
+
+        const ws = XLSX.utils.json_to_sheet(data);
+        ws['!cols'] = [{ wch: 5 }, { wch: 8 }, { wch: 10 }, { wch: 9 }, { wch: 14 }, { wch: 16 }, { wch: 14 }, { wch: 10 }, { wch: 28 }, { wch: 24 }];
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Jadwal_Pool");
+        XLSX.writeFile(wb, "Jadwal_Hasil_Pool.xlsx");
+    }
+
+    window.exportHasilLotingPDF = function() {
+        const list = getFilteredHasil();
+        if (list.length === 0) { alert("Belum ada hasil loting pool / jadwal tampil."); return; }
+
+        const container = document.createElement('div');
+        container.style.cssText = 'padding:20px; background:#fff; color:#000; font-family:Montserrat,sans-serif;';
+
+        let html = `
+            <h2 style="text-align:center; font-size:16px; font-weight:800; text-transform:uppercase; margin-bottom:15px;">HASIL LOTING & DAFTAR TAMPIL (SISTEM POOL)</h2>
+            <table style="width:100%; border-collapse:collapse; font-size:8.5px; text-align:center; border:1px solid #000;">
+                <thead><tr>
+                    <th style="border:1px solid #000; padding:5px; background:#f1f5f9;">NO</th>
+                    <th style="border:1px solid #000; padding:5px; background:#f1f5f9;">PARTAI</th>
+                    <th style="border:1px solid #000; padding:5px; background:#f1f5f9;">POOL</th>
+                    <th style="border:1px solid #000; padding:5px; background:#f1f5f9;">UNDI</th>
+                    <th style="border:1px solid #000; padding:5px; background:#f1f5f9;">FASE</th>
+                    <th style="border:1px solid #000; padding:5px; background:#f1f5f9;">KATEGORI</th>
+                    <th style="border:1px solid #000; padding:5px; background:#0f766e; color:#fff;">NAMA PESERTA / TIM</th>
+                    <th style="border:1px solid #000; padding:5px; background:#0f766e; color:#fff;">KONTINGEN</th>
+                    <th style="border:1px solid #000; padding:5px; background:#f1f5f9;">NILAI</th>
+                </tr></thead><tbody>`;
+
+        list.forEach((m, i) => {
+            html += `<tr>
+                <td style="border:1px solid #000; padding:5px;">${i + 1}</td>
+                <td style="border:1px solid #000; padding:5px; font-weight:bold;">${m.p}</td>
+                <td style="border:1px solid #000; padding:5px; font-weight:bold;">${escapeHtml(m.pool)}</td>
+                <td style="border:1px solid #000; padding:5px; font-weight:bold;">${Number(m.noUndi) || 1}</td>
+                <td style="border:1px solid #000; padding:5px;">${escapeHtml(m.fase)}</td>
+                <td style="border:1px solid #000; padding:5px;">${escapeHtml(m.kelas)} ${escapeHtml(m.cat)} ${escapeHtml(m.gender)}</td>
+                <td style="border:1px solid #000; padding:5px; background:#f0fdfa; color:#115e59; font-weight:bold; text-align:left;">${escapeHtml(m.nama)}</td>
+                <td style="border:1px solid #000; padding:5px; background:#f0fdfa; color:#115e59; text-align:left;">${escapeHtml(m.kont)}</td>
+                <td style="border:1px solid #000; padding:5px; width:45px;"></td>
+            </tr>`;
+        });
+        html += `</tbody></table>`;
+        container.innerHTML = html;
+
+        html2pdf().set({
+            margin: 10, filename: 'Jadwal_Hasil_Pool.pdf',
+            image: { type: 'jpeg', quality: 1 }, html2canvas: { scale: 2 },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }
+        }).from(container).save();
+    }
+
+    // ==========================================
+    // ALGORITMA LOTING SISTEM POOL
+    // (PEMBAGIAN POOL MERATA & PEMISAHAN KONTINGEN)
+    // ==========================================
+    function shuffleArray(arr) {
+        const copy = [...arr];
+        for (let i = copy.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+    }
+
+    function separateAdjacentContingents(arr) {
+        const res = [...arr];
+        for (let i = 1; i < res.length; i++) {
+            if (res[i].kont && res[i].kont === res[i - 1].kont) {
+                for (let k = i + 1; k < res.length; k++) {
+                    if (res[k].kont !== res[i - 1].kont) {
+                        [res[i], res[k]] = [res[k], res[i]];
+                        break;
+                    }
+                }
+            }
+        }
+        return res;
+    }
+
+    function distributeToPools(poolParticipants, maxPerPool) {
+        const total = poolParticipants.length;
+        const numPools = maxPerPool > 0 ? Math.max(1, Math.ceil(total / maxPerPool)) : 1;
+
+        // Kelompokkan per kontingen agar atlet sekontingen disebar ke pool berbeda
+        const byKont = {};
+        shuffleArray(poolParticipants).forEach(p => {
+            const k = p.kont || '-';
+            if (!byKont[k]) byKont[k] = [];
+            byKont[k].push(p);
+        });
+
+        const kontKeys = shuffleArray(Object.keys(byKont));
+        const interleaved = [];
+        let remaining = true;
+        while (remaining) {
+            remaining = false;
+            for (const k of kontKeys) {
+                if (byKont[k].length > 0) {
+                    interleaved.push(byKont[k].shift());
+                    remaining = true;
+                }
+            }
+        }
+
+        const pools = Array.from({ length: numPools }, (_, idx) => ({
+            name: `POOL ${String.fromCharCode(65 + idx)}`,
+            items: [],
+            kontCount: {}
+        }));
+
+        // Sebar ke pool yang jumlah totalnya paling sedikit & punya duplikat kontingen paling sedikit
+        interleaved.forEach(p => {
+            const minSize = Math.min(...pools.map(pl => pl.items.length));
+            const eligible = pools.filter(pl => pl.items.length === minSize);
+
+            const kontKey = p.kont || '-';
+            eligible.sort((a, b) => (a.kontCount[kontKey] || 0) - (b.kontCount[kontKey] || 0));
+
+            const chosen = eligible[0];
+            chosen.items.push(p);
+            chosen.kontCount[kontKey] = (chosen.kontCount[kontKey] || 0) + 1;
+        });
+
+        // Acak urutan tampil di dalam masing-masing pool sambil menjauhkan kontingen yang sama
+        pools.forEach(pl => {
+            pl.items = separateAdjacentContingents(shuffleArray(pl.items));
+        });
+
+        return pools;
+    }
+
+    window.executeLoting = function(useFilter = false) {
+        let list = window.state.participants || [];
+
+        if (useFilter) {
+            list = getFilteredParticipants();
+            if (list.length < 1) {
+                alert("Tidak ada peserta pada filter saat ini.");
+                return;
+            }
+            if (!confirm("Loting Filter hanya menyusun ulang Pool untuk kategori yang difilter tanpa mengubah nomor partai kategori lain. Lanjutkan?")) return;
+        } else {
+            if (list.length < 1) {
+                alert("Harus ada peserta yang terdaftar untuk melakukan loting pool.");
+                return;
+            }
+            if (!confirm("Peringatan: Loting Semua akan mereset jadwal tampil yang ada dan membuat pembagian Pool baru mulai dari Partai 1. Lanjutkan?")) return;
+        }
+
+        const maxPerPool = parseInt(document.getElementById('lot-pool-size').value, 10) || 0;
+        const faseMode = document.getElementById('lot-fase-mode').value || 'AUTO';
+
+        const groupsToRegenerate = new Set(list.map(p => `${p.cat}|${p.kelas}|${p.gender}`));
+        let lockedExisting = [];
+        let maxLockedPartai = 0;
+
+        if (useFilter) {
+            lockedExisting = getFilledEntriesSorted().filter(m => !groupsToRegenerate.has(`${m.cat}|${m.kelas}|${m.gender}`));
+            lockedExisting.forEach(m => {
+                if (Number(m.p) > maxLockedPartai) maxLockedPartai = Number(m.p);
+            });
+        }
+
+        const groups = {};
+        list.forEach(p => {
+            const key = `${p.cat}|${p.kelas}|${p.gender}`;
+            if (!groups[key]) groups[key] = [];
+            groups[key].push(p);
+        });
+
+        const sortedGroupKeys = Object.keys(groups).sort((a, b) => a.localeCompare(b));
+        const generatedEntries = [];
+
+        for (const key of sortedGroupKeys) {
+            const pools = distributeToPools(groups[key], maxPerPool);
+            const autoFase = pools.length <= 1 ? 'FINAL' : 'PENYISIHAN';
+            const faseFinal = faseMode === 'AUTO' ? autoFase : faseMode;
+
+            pools.forEach(pl => {
+                pl.items.forEach((participant, idx) => {
+                    const entry = createBlankPoolEntry(0);
+                    entry.cat = participant.cat;
+                    entry.kelas = participant.kelas;
+                    entry.gender = participant.gender;
+                    entry.nama = participant.nama;
+                    entry.kont = participant.kont;
+                    entry.photo = participant.photo || "";
+                    entry.pool = pl.name;
+                    entry.noUndi = idx + 1;
+                    entry.fase = faseFinal;
+                    generatedEntries.push(entry);
+                });
+            });
+        }
+
+        const startNumber = useFilter ? (maxLockedPartai + 1) : 1;
+        const newMap = {};
+        lockedExisting.forEach(m => { newMap[m.p] = m; });
+
+        generatedEntries.forEach((entry, idx) => {
+            entry.p = startNumber + idx;
+            newMap[entry.p] = entry;
+        });
+
+        window.state.matchesMap = newMap;
+        saveMatchesMapToDb().then(() => {
+            window.showNotif("Loting Pool Berhasil!");
+            switchLotingPage(3);
+        });
+    }
+</script>
+</body>
+</html>
